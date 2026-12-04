@@ -160,7 +160,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
       {/* Hero Split */}
       <section className="mx-auto max-w-6xl px-6 pt-12 pb-10 lg:pt-16 lg:pb-12">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-stretch">
-          <div className="flex flex-col justify-center lg:col-span-6">
+          <div className="flex flex-col justify-center lg:col-span-6 min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500">
               <span>Version {appInfo.version}</span>
               <span aria-hidden="true">·</span>
@@ -169,7 +169,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
               <span>{appInfo.platform}</span>
             </div>
 
-            <h1 className="mt-4 font-display text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl leading-[1.12]">
+            <h1 className="mt-4 font-display text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl leading-[1.12] break-words [overflow-wrap:anywhere]">
               {appInfo.appName}
             </h1>
             <p className="mt-4 text-lg font-medium text-slate-700 leading-relaxed max-w-xl">
@@ -210,7 +210,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
               ) : (
                 <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200 p-8 text-center">
                   <FileArchive className="h-12 w-12 text-blue-700" aria-hidden="true" />
-                  <p className="mt-3 font-display text-lg font-semibold text-slate-900">
+                  <p className="mt-3 max-w-full font-display text-lg font-semibold text-slate-900 break-all">
                     {currentPackage.filename}
                   </p>
                   <p className="mt-1 text-sm text-slate-600">{appInfo.platform}</p>
@@ -252,7 +252,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
       {/* Capabilities & Archive Inspector */}
       <section id="presentation" className="mx-auto max-w-6xl px-6 py-12">
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-7 space-y-8">
+          <div className="lg:col-span-7 min-w-0 space-y-8">
             <div>
               <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                 Distribution maîtrisée de votre logiciel
@@ -292,7 +292,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
           </div>
 
           {/* Archive Inspector */}
-          <div id="archive" className="lg:col-span-5">
+          <div id="archive" className="lg:col-span-5 min-w-0">
             <div className="rounded-xl border border-slate-200 bg-white p-6">
               <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
                 <div>
@@ -350,13 +350,16 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
       <section id="telechargement" className="mx-auto max-w-6xl px-6 pt-8">
         <div className="rounded-2xl border border-slate-200 bg-white p-8 lg:p-10">
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
-            <div className="lg:col-span-5 space-y-5">
+            <div className="lg:col-span-5 min-w-0 space-y-5">
               <div className="flex items-center gap-2 text-xs font-semibold text-blue-700">
-                <Lock className="h-4 w-4" aria-hidden="true" />
+                <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Accès contrôlé par le propriétaire</span>
               </div>
-              <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-                Télécharger {currentPackage.filename}
+              <h2 className="font-display text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+                Télécharger l’archive
+                <span className="mt-1.5 block font-mono text-sm sm:text-base font-medium text-slate-700 break-all">
+                  {currentPackage.filename}
+                </span>
               </h2>
               <p className="text-sm leading-relaxed text-slate-600">
                 Pour protéger cette distribution, le téléchargement de l’archive d’installation nécessite la validation du propriétaire.
@@ -384,7 +387,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
               </ol>
             </div>
 
-            <div className="lg:col-span-7">
+            <div className="lg:col-span-7 min-w-0">
               {!ticket ? (
                 <form onSubmit={handleSubmitRequest} className="space-y-4">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -540,10 +543,10 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
                       <div className="flex flex-wrap items-center gap-4 pt-1">
                         <a
                           href={ticketStatus.downloadUrl}
-                          className="inline-flex items-center gap-2.5 rounded-lg bg-blue-700 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-800 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+                          className="inline-flex max-w-full items-center gap-2.5 rounded-lg bg-blue-700 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-800 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
                         >
-                          <Download className="h-4 w-4" aria-hidden="true" />
-                          Télécharger {ticketStatus.packageFilename}
+                          <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span className="break-all">Télécharger {ticketStatus.packageFilename}</span>
                         </a>
                         <button
                           type="button"
