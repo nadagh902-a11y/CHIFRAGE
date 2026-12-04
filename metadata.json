@@ -1,0 +1,8 @@
+{
+  "name": "Remix MonApplication ELD-Med",
+  "description": "",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "appInfo": {
+    "appName": "MonApplication Desktop",
+    "tagline": "Solution professionnelle Windows prête à installer via archive WinZip (.zip)",
+    "description": "Téléchargez le pack d’installation complet de notre application. Chaque demande est vérifiée par le propriétaire afin de garantir une distribution maîtrisée et sécurisée de l’archive d’installation.",
+    "version": "1.0.0",
+    "platform": "Windows 10 / Windows 11 (64-bit)",
+    "ownerEmail": "salammohamed1888@gmail.com",
+    "releaseNotes": [
+      "Archive WinZip (.zip) compressée avec vérification d’intégrité SHA-256.",
+      "Script d’installation rapide inclus et documentation de démarrage.",
+      "Distribution contrôlée avec autorisation préalable par e-mail."
+    ],
+    "features": [
+      {
+        "title": "01. Pack d’installation autonome",
+        "description": "Tous les composants requis sont regroupés dans une seule archive .zip compatible WinZip, Windows Explorer et 7-Zip."
+      },
+      {
+        "title": "02. Validation directe par e-mail",
+        "description": "Dès qu’un utilisateur demande l’accès, le propriétaire reçoit une notification et valide le téléchargement en un clic."
+      },
+      {
+        "title": "03. Intégrité contrôlée SHA-256",
+        "description": "Chaque version publiée dispose d’une empreinte cryptographique unique permettant de vérifier l’authenticité du fichier."
+      }
+    ]
+  },
+  "currentPackage": {
+    "filename": "MonApplication_Setup_v1.0.0.zip",
+    "sizeBytes": 1019,
+    "sha256": "8a2d2d3bdde750251e35cf98e10a5958091549abdce104778071780223d54240",
+    "uploadedAt": "2026-12-04T09:40:04.342Z",
+    "contentsPreview": [
+      {
+        "name": "LisezMoi_Installation.txt",
+        "size": 568
+      },
+      {
+        "name": "Installer.bat",
+        "size": 381
+      },
+      {
+        "name": "manifest.json",
+        "size": 204
+      }
+    ],
+    "downloadCount": 0,
+    "isDefaultSample": true
+  },
+  "requests": []
+}
