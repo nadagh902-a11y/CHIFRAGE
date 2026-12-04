@@ -15,9 +15,12 @@ import {
   Save,
   Trash2,
   Upload,
+  Volume2,
+  VolumeX,
   XCircle,
 } from 'lucide-react';
 import JSZip from 'jszip';
+import type {AdminLiveEvent} from '../App';
 import type {
   AdminRequestItem,
   AppFeature,
@@ -27,10 +30,15 @@ import type {
 } from '../shared/types';
 import {readApiJson} from '../utils/api';
 import {formatBytes, formatDateFr, shortSha256} from '../utils/format';
+import {playNotificationChime} from '../utils/sound';
 
 interface OwnerConsoleProps {
   portal: PublicPortalData;
   onPortalUpdated: () => Promise<void>;
+  onAdminTokenChange: (token: string | null) => void;
+  liveEvent: AdminLiveEvent | null;
+  soundEnabled: boolean;
+  onToggleSound: (enabled: boolean) => void;
 }
 
 type AdminTab = 'requests' | 'package' | 'settings';
@@ -43,10 +51,20 @@ interface SelectedBuilderFile {
   relativePath: string;
 }
 
-export const OwnerConsole: React.FC<OwnerConsoleProps> = ({portal, onPortalUpdated}) => {
+export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
+  portal,
+  onPortalUpdated,
+  onAdminTokenChange,
+  liveEvent,
+  soundEnabled,
+  onToggleSound,
+}) => {
   const [token, setToken] = useState<string | null>(() => sessionStorage.getItem(ADMIN_TOKEN_KEY));
   const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
+  );
 
   const [passwordInput, setPasswordInput] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
@@ -121,13 +139,14 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({portal, onPortalUpdat
       if (!data.authenticated && currentToken) {
         sessionStorage.removeItem(ADMIN_TOKEN_KEY);
         setToken(null);
+        onAdminTokenChange(null);
       }
     } catch {
       setAuthStatus(null);
     } finally {
       setAuthLoading(false);
     }
-  }, []);
+  }, [onAdminTokenChange]);
 
   useEffect(() => {
     void checkAuth(token);
@@ -143,6 +162,7 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({portal, onPortalUpdat
       if (res.status === 401) {
         sessionStorage.removeItem(ADMIN_TOKEN_KEY);
         setToken(null);
+        onAdminTokenChange(null);
         return;
       }
       const data = await readApiJson<{requests: AdminRequestItem[]}>(res);
@@ -150,13 +170,31 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({portal, onPortalUpdat
     } finally {
       setRequestsLoading(false);
     }
-  }, [token]);
+  }, [token, onAdminTokenChange]);
 
   useEffect(() => {
     if (authStatus?.authenticated && token) {
       void loadRequests();
     }
   }, [authStatus?.authenticated, token, loadRequests]);
+
+  // Apply real-time SSE request events idempotently
+  useEffect(() => {
+    if (!liveEvent) return;
+    if (liveEvent.type === 'created' && liveEvent.request) {
+      const incoming = liveEvent.request;
+      setRequests((prev) => {
+        if (prev.some((r) => r.id === incoming.id)) return prev;
+        return [incoming, ...prev];
+      });
+    } else if (liveEvent.type === 'updated' && liveEvent.request) {
+      const updated = liveEvent.request;
+      setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+    } else if (liveEvent.type === 'deleted' && liveEvent.id) {
+      const deletedId = liveEvent.id;
+      setRequests((prev) => prev.filter((r) => r.id !== deletedId));
+    }
+  }, [liveEvent]);
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -184,6 +222,7 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({portal, onPortalUpdat
       }
       sessionStorage.setItem(ADMIN_TOKEN_KEY, data.token);
       setToken(data.token);
+      onAdminTokenChange(data.token);
       setPasswordInput('');
       setPasswordConfirm('');
       await checkAuth(data.token);
@@ -197,7 +236,18 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({portal, onPortalUpdat
   const handleLogout = () => {
     sessionStorage.removeItem(ADMIN_TOKEN_KEY);
     setToken(null);
+    onAdminTokenChange(null);
     setRequests([]);
+  };
+
+  const handleRequestBrowserNotifications = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    try {
+      const result = await Notification.requestPermission();
+      setNotifPermission(result);
+    } catch {
+      // Ignore permission rejection
+    }
   };
 
   const handleDecide = async (id: string, decision: 'approved' | 'rejected') => {
@@ -702,18 +752,55 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({portal, onPortalUpdat
               ))}
             </div>
 
-            <button
-              type="button"
-              onClick={() => void loadRequests()}
-              disabled={requestsLoading}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${requestsLoading ? 'animate-spin' : ''}`}
-                aria-hidden="true"
-              />
-              Actualiser
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onToggleSound(!soundEnabled)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  soundEnabled
+                    ? 'border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100'
+                    : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {soundEnabled ? (
+                  <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {soundEnabled ? 'Son activé' : 'Son coupé'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void playNotificationChime(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Tester le son
+              </button>
+
+              {notifPermission === 'default' && (
+                <button
+                  type="button"
+                  onClick={() => void handleRequestBrowserNotifications()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Notifications bureau
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => void loadRequests()}
+                disabled={requestsLoading}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${requestsLoading ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                Actualiser
+              </button>
+            </div>
           </div>
 
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -781,7 +868,9 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({portal, onPortalUpdat
                         <span>
                           {reqItem.emailNotificationSent
                             ? 'Alerte e-mail envoyée'
-                            : 'File locale (SMTP non configuré)'}
+                            : authStatus.smtpConfigured && reqItem.emailNotificationError
+                              ? `Échec e-mail : ${reqItem.emailNotificationError}`
+                              : 'File locale (SMTP non configuré)'}
                         </span>
                       </div>
                     </div>

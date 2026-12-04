@@ -623,6 +623,19 @@ function toAdminRequestItem(r: StoredRequest): AdminRequestItem {
   };
 }
 
+const adminEventClients = new Set<Response>();
+
+function broadcastAdminEvent(eventName: string, payload: unknown): void {
+  const data = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of adminEventClients) {
+    try {
+      client.write(data);
+    } catch {
+      adminEventClients.delete(client);
+    }
+  }
+}
+
 const uploadMemory = multer({
   storage: multer.memoryStorage(),
   limits: {
@@ -723,6 +736,9 @@ async function startServer() {
       db.requests = db.requests.slice(0, 500);
     }
     saveDb(db);
+    broadcastAdminEvent('request:created', {
+      request: toAdminRequestItem(newRequest),
+    });
 
     res.status(201).json({
       requestId,
@@ -847,6 +863,9 @@ async function startServer() {
     }
 
     saveDb(db);
+    broadcastAdminEvent('request:updated', {
+      request: toAdminRequestItem(record),
+    });
     res.json({
       id: record.id,
       status: record.status,
@@ -948,6 +967,41 @@ async function startServer() {
     res.json({token: signAdminToken()});
   });
 
+  // Admin: real-time SSE stream for new download requests & status updates
+  app.get('/api/admin/events', (req: Request, res: Response) => {
+    const token =
+      extractBearerToken(req) || (typeof req.query.token === 'string' ? req.query.token : undefined);
+    if (!verifyAdminToken(token)) {
+      res.status(401).json({error: 'Authentification administrateur requise.'});
+      return;
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    const db = getDb();
+    const pendingCount = db.requests.filter((r) => r.status === 'pending').length;
+    res.write(`event: connected\ndata: ${JSON.stringify({pendingCount})}\n\n`);
+
+    adminEventClients.add(res);
+    const keepAlive = setInterval(() => {
+      try {
+        res.write(': keepalive\n\n');
+      } catch {
+        clearInterval(keepAlive);
+        adminEventClients.delete(res);
+      }
+    }, 25000);
+
+    req.on('close', () => {
+      clearInterval(keepAlive);
+      adminEventClients.delete(res);
+    });
+  });
+
   // Admin: list requests
   app.get('/api/admin/requests', requireAdmin, (_req: Request, res: Response) => {
     const db = getDb();
@@ -996,6 +1050,9 @@ async function startServer() {
     }
 
     saveDb(db);
+    broadcastAdminEvent('request:updated', {
+      request: toAdminRequestItem(record),
+    });
     res.json({
       request: toAdminRequestItem(record),
       downloadUrl,
@@ -1013,6 +1070,7 @@ async function startServer() {
       return;
     }
     saveDb(db);
+    broadcastAdminEvent('request:deleted', {id});
     res.json({ok: true});
   });
 

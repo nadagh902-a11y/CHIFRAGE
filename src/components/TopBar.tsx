@@ -5,6 +5,8 @@ interface TopBarProps {
   activeView: 'public' | 'admin';
   onNavigateView: (view: 'public' | 'admin') => void;
   onJumpToSection: (sectionId: string) => void;
+  isAdminAuthenticated?: boolean;
+  pendingRequestsCount?: number;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -12,6 +14,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   activeView,
   onNavigateView,
   onJumpToSection,
+  isAdminAuthenticated = false,
+  pendingRequestsCount = 0,
 }) => {
   const handleSectionLink = (e: React.MouseEvent<HTMLAnchorElement>, sectionId: string) => {
     e.preventDefault();
@@ -66,15 +70,33 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={() => onNavigateView(activeView === 'admin' ? 'public' : 'admin')}
-            className={`transition-colors whitespace-nowrap shrink-0 hover:underline underline-offset-4 cursor-pointer ${
+            className={`inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 hover:underline underline-offset-4 cursor-pointer ${
               activeView === 'admin' ? 'text-blue-700 font-semibold' : 'hover:text-slate-900'
             }`}
           >
-            Espace Propriétaire
+            <span>Espace Propriétaire</span>
+            {isAdminAuthenticated && pendingRequestsCount > 0 && (
+              <span
+                aria-label={`${pendingRequestsCount} demande(s) en attente`}
+                className="inline-flex min-w-[20px] items-center justify-center rounded-md bg-blue-700 px-1.5 py-0.5 font-mono text-[11px] font-semibold leading-none text-white tabular-nums"
+              >
+                {pendingRequestsCount}
+              </span>
+            )}
           </button>
         </nav>
 
         <div className="flex items-center gap-3 shrink-0">
+          {isAdminAuthenticated && pendingRequestsCount > 0 && activeView !== 'admin' && (
+            <button
+              type="button"
+              onClick={() => onNavigateView('admin')}
+              className="md:hidden inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-800 cursor-pointer"
+            >
+              <span>Demandes</span>
+              <span className="font-mono tabular-nums">{pendingRequestsCount}</span>
+            </button>
+          )}
           {activeView === 'public' ? (
             <button
               type="button"
