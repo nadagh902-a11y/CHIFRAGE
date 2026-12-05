@@ -2,6 +2,8 @@ import React from 'react';
 
 interface TopBarProps {
   appName: string;
+  ownerName?: string;
+  ownerTitle?: string;
   activeView: 'public' | 'admin';
   onNavigateView: (view: 'public' | 'admin') => void;
   onJumpToSection: (sectionId: string) => void;
@@ -11,12 +13,17 @@ interface TopBarProps {
 
 export const TopBar: React.FC<TopBarProps> = ({
   appName,
+  ownerName = 'Elouad Mohammed',
+  ownerTitle = 'Software & Web Developer',
   activeView,
   onNavigateView,
   onJumpToSection,
   isAdminAuthenticated = false,
   pendingRequestsCount = 0,
 }) => {
+  const displayOwnerName = ownerName.trim() || 'Elouad Mohammed';
+  const displayOwnerTitle = ownerTitle.trim() || 'Software & Web Developer';
+
   const handleSectionLink = (e: React.MouseEvent<HTMLAnchorElement>, sectionId: string) => {
     e.preventDefault();
     if (activeView !== 'public') {
@@ -29,7 +36,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-6 py-4">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-2.5 lg:gap-8">
         <a
           href="#top"
           onClick={(e) => {
@@ -44,7 +51,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <nav
           aria-label="Navigation principale"
-          className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600"
+          className="hidden md:flex items-center gap-5 lg:gap-6 text-sm font-medium text-slate-600"
         >
           <a
             href="#presentation"
@@ -101,11 +108,26 @@ export const TopBar: React.FC<TopBarProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('public')}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 whitespace-nowrap shrink-0 cursor-pointer"
+              className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 whitespace-nowrap shrink-0 cursor-pointer"
             >
               Retour au site
             </button>
           )}
+          <div className="flex flex-col items-center text-center">
+            <div className="h-11 w-11 sm:h-12 sm:w-12 rounded-full overflow-hidden border border-slate-300 bg-slate-100 shadow-xs">
+              <img
+                src="/assets/aistudio/IMG_20230126_134656_065523_6f37929d.jpg"
+                alt={displayOwnerName}
+                className="h-full w-full object-cover object-[50%_54%] scale-[1.35]"
+              />
+            </div>
+            <span className="mt-1 font-display text-xs font-bold leading-tight text-slate-900 whitespace-nowrap">
+              {displayOwnerName}
+            </span>
+            <span className="text-[11px] font-medium leading-tight text-blue-700 whitespace-nowrap">
+              {displayOwnerTitle}
+            </span>
+          </div>
         </div>
       </div>
     </header>

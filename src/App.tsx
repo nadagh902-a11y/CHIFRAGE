@@ -331,6 +331,8 @@ export default function App() {
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <TopBar
         appName={portal.appInfo.appName}
+        ownerName={portal.appInfo.ownerName}
+        ownerTitle={portal.appInfo.ownerTitle}
         activeView={activeView}
         isAdminAuthenticated={Boolean(adminToken)}
         pendingRequestsCount={pendingIds.size}
