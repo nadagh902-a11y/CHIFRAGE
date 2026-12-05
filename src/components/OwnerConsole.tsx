@@ -85,6 +85,8 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
   const [zipFileToUpload, setZipFileToUpload] = useState<File | null>(null);
   const [uploadingZip, setUploadingZip] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<string | null>(null);
+  const [deletingPackage, setDeletingPackage] = useState(false);
+  const [confirmDeletePackage, setConfirmDeletePackage] = useState(false);
   const [packageFeedback, setPackageFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -323,6 +325,35 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
         type: 'error',
         text: err instanceof Error ? err.message : 'Erreur de téléchargement.',
       });
+    }
+  };
+
+  const handleDeleteActivePackage = async () => {
+    if (!token) return;
+    setDeletingPackage(true);
+    setPackageFeedback(null);
+    try {
+      const res = await fetch('/api/admin/package', {
+        method: 'DELETE',
+        headers: {Authorization: `Bearer ${token}`},
+      });
+      const data = await readApiJson<{ok?: boolean}>(res);
+      if (!res.ok) {
+        throw new Error(data.error || 'Impossible de supprimer cette archive.');
+      }
+      setConfirmDeletePackage(false);
+      setPackageFeedback({
+        type: 'success',
+        text: 'Archive WinZip supprimée. Vous pouvez maintenant importer ou générer un nouveau fichier .zip.',
+      });
+      await onPortalUpdated();
+    } catch (err) {
+      setPackageFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Erreur lors de la suppression.',
+      });
+    } finally {
+      setDeletingPackage(false);
     }
   };
 
@@ -930,28 +961,77 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
         <section className="mt-8 space-y-8">
           {/* Current published package */}
           <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-6 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-1">
+            <div className="space-y-1.5 min-w-0">
               <p className="text-xs font-medium text-slate-500">Archive WinZip actuellement en ligne</p>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <FileArchive className="h-5 w-5 text-blue-700" aria-hidden="true" />
-                <span className="font-mono text-base font-semibold text-slate-900">
-                  {portal.currentPackage.filename}
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 tabular-nums">
-                {formatBytes(portal.currentPackage.sizeBytes)} · SHA-256{' '}
-                <span className="font-mono">{shortSha256(portal.currentPackage.sha256)}</span> ·{' '}
-                {portal.currentPackage.contentsPreview.length} fichier(s)
-              </p>
+              {portal.currentPackage.isRemoved || portal.currentPackage.sizeBytes <= 0 ? (
+                <>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <FileArchive className="h-5 w-5 text-slate-400 shrink-0" aria-hidden="true" />
+                    <span className="font-display text-base font-semibold text-slate-700">
+                      Aucune archive WinZip publiée
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Importez un nouveau fichier .zip ou générez-en un ci-dessous pour le mettre en ligne.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {!confirmDeletePackage ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeletePackage(true)}
+                        disabled={deletingPackage}
+                        title="Supprimer ce fichier WinZip pour le remplacer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 transition-colors shrink-0 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Supprimer
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={deletingPackage}
+                          onClick={() => void handleDeleteActivePackage()}
+                          className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60 transition-colors cursor-pointer"
+                        >
+                          {deletingPackage ? 'Suppression…' : 'Confirmer'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingPackage}
+                          onClick={() => setConfirmDeletePackage(false)}
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                        >
+                          Annuler
+                        </button>
+                      </span>
+                    )}
+                    <FileArchive className="h-5 w-5 text-blue-700 shrink-0" aria-hidden="true" />
+                    <span className="font-mono text-base font-semibold text-slate-900 break-all">
+                      {portal.currentPackage.filename}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 tabular-nums">
+                    {formatBytes(portal.currentPackage.sizeBytes)} · SHA-256{' '}
+                    <span className="font-mono">{shortSha256(portal.currentPackage.sha256)}</span> ·{' '}
+                    {portal.currentPackage.contentsPreview.length} fichier(s)
+                  </p>
+                </>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={() => void handleDownloadActiveZip()}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              Exporter / Télécharger ce .zip
-            </button>
+            {!portal.currentPackage.isRemoved && portal.currentPackage.sizeBytes > 0 && (
+              <button
+                type="button"
+                onClick={() => void handleDownloadActiveZip()}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Exporter / Télécharger ce .zip
+              </button>
+            )}
           </div>
 
           {packageFeedback && (

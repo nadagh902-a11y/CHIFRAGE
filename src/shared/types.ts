@@ -29,6 +29,7 @@ export interface PackageInfo {
   contentsPreview: PackageEntry[];
   downloadCount: number;
   isDefaultSample: boolean;
+  isRemoved?: boolean;
 }
 
 export interface PublicPortalData {

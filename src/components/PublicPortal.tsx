@@ -225,13 +225,13 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
           <div className="p-5">
             <p className="text-xs font-medium text-slate-500">Pack WinZip officiel</p>
             <p className="mt-1.5 font-mono text-sm font-medium text-slate-900 truncate" title={currentPackage.filename}>
-              {currentPackage.filename}
+              {currentPackage.isRemoved ? 'Aucune archive en ligne' : currentPackage.filename}
             </p>
           </div>
           <div className="p-5">
             <p className="text-xs font-medium text-slate-500">Taille de l’archive</p>
             <p className="mt-1.5 font-mono text-sm font-medium tabular-nums text-slate-900">
-              {formatBytes(currentPackage.sizeBytes)}
+              {currentPackage.isRemoved ? '—' : formatBytes(currentPackage.sizeBytes)}
             </p>
           </div>
           <div className="p-5">
@@ -243,7 +243,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
           <div className="p-5">
             <p className="text-xs font-medium text-slate-500">Empreinte SHA-256</p>
             <p className="mt-1.5 font-mono text-sm font-medium tabular-nums text-slate-900" title={currentPackage.sha256}>
-              {shortSha256(currentPackage.sha256)}
+              {currentPackage.isRemoved ? '—' : shortSha256(currentPackage.sha256)}
             </p>
           </div>
         </div>
@@ -307,7 +307,11 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
               </div>
 
               <div className="mt-4 divide-y divide-slate-100">
-                {currentPackage.contentsPreview.length === 0 ? (
+                {currentPackage.isRemoved ? (
+                  <p className="py-4 text-sm text-slate-500">
+                    Aucune archive WinZip n’est actuellement publiée. Le propriétaire prépare une mise à jour.
+                  </p>
+                ) : currentPackage.contentsPreview.length === 0 ? (
                   <p className="py-4 text-sm text-slate-500">
                     Aucun aperçu de fichier disponible.
                   </p>
@@ -388,7 +392,16 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
             </div>
 
             <div className="lg:col-span-7 min-w-0">
-              {!ticket ? (
+              {currentPackage.isRemoved && !ticket ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 space-y-2">
+                  <p className="font-display text-base font-semibold text-slate-900">
+                    Archive en cours de remplacement
+                  </p>
+                  <p className="text-sm text-slate-600 leading-relaxed">
+                    Le propriétaire a retiré l’ancienne archive WinZip pour publier une nouvelle version. Réessayez dans quelques instants.
+                  </p>
+                </div>
+              ) : !ticket ? (
                 <form onSubmit={handleSubmitRequest} className="space-y-4">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>

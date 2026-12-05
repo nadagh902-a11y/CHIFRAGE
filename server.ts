@@ -349,7 +349,7 @@ async function initDatabase(): Promise<DatabaseSchema> {
   if (fs.existsSync(DB_PATH)) {
     try {
       const parsed = JSON.parse(fs.readFileSync(DB_PATH, 'utf8')) as DatabaseSchema;
-      if (!fs.existsSync(ACTIVE_ZIP_PATH)) {
+      if (!parsed.currentPackage?.isRemoved && !fs.existsSync(ACTIVE_ZIP_PATH)) {
         const starter = await createStarterZip(parsed.appInfo);
         fs.writeFileSync(ACTIVE_ZIP_PATH, starter.buffer);
         parsed.currentPackage = {
@@ -360,6 +360,7 @@ async function initDatabase(): Promise<DatabaseSchema> {
           contentsPreview: starter.entries,
           downloadCount: parsed.currentPackage?.downloadCount || 0,
           isDefaultSample: true,
+          isRemoved: false,
         };
         atomicWriteJson(DB_PATH, parsed);
       }
@@ -690,6 +691,12 @@ async function startServer() {
     }
 
     const db = getDb();
+    if (db.currentPackage.isRemoved || !fs.existsSync(ACTIVE_ZIP_PATH)) {
+      res.status(409).json({
+        error: 'Aucune archive WinZip n’est actuellement disponible au téléchargement.',
+      });
+      return;
+    }
     const requestId = `req_${crypto.randomBytes(8).toString('hex')}`;
     const approvalToken = crypto.randomBytes(24).toString('hex');
     const requesterSecret = crypto.randomBytes(24).toString('hex');
@@ -1270,6 +1277,7 @@ async function startServer() {
         contentsPreview: entries,
         downloadCount: db.currentPackage.downloadCount,
         isDefaultSample: false,
+        isRemoved: false,
       };
       saveDb(db);
 
@@ -1320,6 +1328,7 @@ async function startServer() {
           contentsPreview: entries,
           downloadCount: db.currentPackage.downloadCount,
           isDefaultSample: false,
+          isRemoved: false,
         };
         saveDb(db);
 
@@ -1425,6 +1434,7 @@ async function startServer() {
           contentsPreview: entries,
           downloadCount: db.currentPackage.downloadCount,
           isDefaultSample: false,
+          isRemoved: false,
         };
         saveDb(db);
 
@@ -1439,7 +1449,7 @@ async function startServer() {
   // Admin: direct download of active .zip for owner verification/export
   app.get('/api/admin/package/download', requireAdmin, (_req: Request, res: Response) => {
     const db = getDb();
-    if (!fs.existsSync(ACTIVE_ZIP_PATH)) {
+    if (db.currentPackage.isRemoved || !fs.existsSync(ACTIVE_ZIP_PATH)) {
       res.status(404).json({error: 'Aucune archive disponible.'});
       return;
     }
@@ -1447,6 +1457,24 @@ async function startServer() {
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
     fs.createReadStream(ACTIVE_ZIP_PATH).pipe(res);
+  });
+
+  // Admin: delete current active .zip so the owner can replace it cleanly
+  app.delete('/api/admin/package', requireAdmin, (_req: Request, res: Response) => {
+    const db = getDb();
+    fs.rmSync(ACTIVE_ZIP_PATH, {force: true});
+    db.currentPackage = {
+      filename: 'Aucune archive en ligne',
+      sizeBytes: 0,
+      sha256: '',
+      uploadedAt: new Date().toISOString(),
+      contentsPreview: [],
+      downloadCount: db.currentPackage.downloadCount,
+      isDefaultSample: false,
+      isRemoved: true,
+    };
+    saveDb(db);
+    res.json({currentPackage: db.currentPackage});
   });
 
   // Ensure unknown /api/* routes always return JSON instead of falling through to SPA HTML
