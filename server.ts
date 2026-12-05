@@ -243,6 +243,42 @@ async function inspectZipBuffer(buffer: Buffer): Promise<PackageEntry[]> {
   return entries;
 }
 
+async function isValidZipFile(filePath: string): Promise<{
+  valid: boolean;
+  buffer?: Buffer;
+  entries?: PackageEntry[];
+}> {
+  try {
+    if (!fs.existsSync(filePath)) return {valid: false};
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size < 22) return {valid: false};
+    const buffer = fs.readFileSync(filePath);
+    if (!isZipMagicBytes(buffer)) return {valid: false};
+    const entries = await inspectZipBuffer(buffer);
+    return {valid: true, buffer, entries};
+  } catch {
+    return {valid: false};
+  }
+}
+
+function readZipHeaderOk(filePath: string): {ok: boolean; size: number} {
+  try {
+    if (!fs.existsSync(filePath)) return {ok: false, size: 0};
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size < 22) return {ok: false, size: 0};
+    const fd = fs.openSync(filePath, 'r');
+    try {
+      const header = Buffer.alloc(4);
+      const bytesRead = fs.readSync(fd, header, 0, 4, 0);
+      return {ok: bytesRead === 4 && isZipMagicBytes(header), size: stat.size};
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return {ok: false, size: 0};
+  }
+}
+
 async function createStarterZip(appInfo: AppInfo): Promise<{
   buffer: Buffer;
   entries: PackageEntry[];
@@ -364,21 +400,80 @@ async function initDatabase(): Promise<DatabaseSchema> {
         parsed.currentPackage.softwareName = 'Chiffrage elec';
         needsSave = true;
       }
-      if (!parsed.currentPackage?.isRemoved && !fs.existsSync(ACTIVE_ZIP_PATH)) {
-        const starter = await createStarterZip(parsed.appInfo);
-        fs.writeFileSync(ACTIVE_ZIP_PATH, starter.buffer);
-        parsed.currentPackage = {
-          filename: sanitizeFilename(`${parsed.appInfo.appName}_Setup_v${parsed.appInfo.version}.zip`),
-          softwareName: parsed.currentPackage?.softwareName || 'Chiffrage elec',
-          sizeBytes: starter.buffer.byteLength,
-          sha256: starter.sha256,
-          uploadedAt: new Date().toISOString(),
-          contentsPreview: starter.entries,
-          downloadCount: parsed.currentPackage?.downloadCount || 0,
-          isDefaultSample: true,
-          isRemoved: false,
-        };
-        needsSave = true;
+      if (!parsed.currentPackage?.isRemoved) {
+        let activeCheck = await isValidZipFile(ACTIVE_ZIP_PATH);
+
+        if (!activeCheck.valid) {
+          // Recover from accidentally double-extension or alternate .zip files in PACKAGES_DIR (e.g. active-setup.zip.zip)
+          const candidates = fs
+            .readdirSync(PACKAGES_DIR)
+            .filter((name) => name !== path.basename(ACTIVE_ZIP_PATH) && name.toLowerCase().endsWith('.zip'))
+            .map((name) => path.resolve(PACKAGES_DIR, name));
+
+          for (const candidatePath of candidates) {
+            const candidateCheck = await isValidZipFile(candidatePath);
+            if (candidateCheck.valid && candidateCheck.buffer && candidateCheck.entries) {
+              fs.writeFileSync(ACTIVE_ZIP_PATH, candidateCheck.buffer);
+              fs.rmSync(candidatePath, {force: true});
+              activeCheck = candidateCheck;
+              const fallbackLabel = parsed.currentPackage?.softwareName || parsed.appInfo.appName;
+              const cleanName = sanitizeFilename(`${fallbackLabel}_Setup_v${parsed.appInfo.version}.zip`);
+              parsed.currentPackage = {
+                filename:
+                  parsed.currentPackage?.isDefaultSample || !parsed.currentPackage?.filename
+                    ? cleanName
+                    : sanitizeFilename(parsed.currentPackage.filename),
+                softwareName: parsed.currentPackage?.softwareName || 'Chiffrage elec',
+                sizeBytes: candidateCheck.buffer.byteLength,
+                sha256: sha256Hex(candidateCheck.buffer),
+                uploadedAt: new Date().toISOString(),
+                contentsPreview: candidateCheck.entries,
+                downloadCount: parsed.currentPackage?.downloadCount || 0,
+                isDefaultSample: false,
+                isRemoved: false,
+              };
+              needsSave = true;
+              break;
+            }
+          }
+        }
+
+        if (!activeCheck.valid) {
+          const starter = await createStarterZip(parsed.appInfo);
+          fs.writeFileSync(ACTIVE_ZIP_PATH, starter.buffer);
+          parsed.currentPackage = {
+            filename: sanitizeFilename(`${parsed.appInfo.appName}_Setup_v${parsed.appInfo.version}.zip`),
+            softwareName: parsed.currentPackage?.softwareName || 'Chiffrage elec',
+            sizeBytes: starter.buffer.byteLength,
+            sha256: starter.sha256,
+            uploadedAt: new Date().toISOString(),
+            contentsPreview: starter.entries,
+            downloadCount: parsed.currentPackage?.downloadCount || 0,
+            isDefaultSample: true,
+            isRemoved: false,
+          };
+          needsSave = true;
+        } else if (activeCheck.buffer && activeCheck.entries) {
+          const actualSha = sha256Hex(activeCheck.buffer);
+          if (parsed.currentPackage.sha256 !== actualSha || parsed.currentPackage.sizeBytes !== activeCheck.buffer.byteLength) {
+            const fallbackLabel = parsed.currentPackage?.softwareName || parsed.appInfo.appName;
+            parsed.currentPackage = {
+              filename:
+                parsed.currentPackage?.isDefaultSample || !parsed.currentPackage?.filename
+                  ? sanitizeFilename(`${fallbackLabel}_Setup_v${parsed.appInfo.version}.zip`)
+                  : sanitizeFilename(parsed.currentPackage.filename),
+              softwareName: parsed.currentPackage?.softwareName || 'Chiffrage elec',
+              sizeBytes: activeCheck.buffer.byteLength,
+              sha256: actualSha,
+              uploadedAt: new Date().toISOString(),
+              contentsPreview: activeCheck.entries,
+              downloadCount: parsed.currentPackage?.downloadCount || 0,
+              isDefaultSample: false,
+              isRemoved: false,
+            };
+            needsSave = true;
+          }
+        }
       }
       if (needsSave) {
         atomicWriteJson(DB_PATH, parsed);
@@ -1022,8 +1117,9 @@ async function startServer() {
       return;
     }
 
-    if (!fs.existsSync(ACTIVE_ZIP_PATH)) {
-      res.status(404).send('Archive d’installation introuvable sur le serveur.');
+    const zipCheck = readZipHeaderOk(ACTIVE_ZIP_PATH);
+    if (!zipCheck.ok) {
+      res.status(404).send('Archive d’installation introuvable ou endommagée sur le serveur.');
       return;
     }
 
@@ -1033,7 +1129,10 @@ async function startServer() {
 
     const safeName = sanitizeFilename(db.currentPackage.filename);
     res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Length', String(zipCheck.size));
     res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     fs.createReadStream(ACTIVE_ZIP_PATH).pipe(res);
   });
 
@@ -1619,13 +1718,17 @@ async function startServer() {
   // Admin: direct download of active .zip for owner verification/export
   app.get('/api/admin/package/download', requireAdmin, (_req: Request, res: Response) => {
     const db = getDb();
-    if (db.currentPackage.isRemoved || !fs.existsSync(ACTIVE_ZIP_PATH)) {
-      res.status(404).json({error: 'Aucune archive disponible.'});
+    const zipCheck = readZipHeaderOk(ACTIVE_ZIP_PATH);
+    if (db.currentPackage.isRemoved || !zipCheck.ok) {
+      res.status(404).json({error: 'Aucune archive valide disponible.'});
       return;
     }
     const safeName = sanitizeFilename(db.currentPackage.filename);
     res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Length', String(zipCheck.size));
     res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     fs.createReadStream(ACTIVE_ZIP_PATH).pipe(res);
   });
 
