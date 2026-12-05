@@ -90,6 +90,50 @@ export async function playNotificationChime(force = false): Promise<boolean> {
   return true;
 }
 
+export async function playDecisionSound(decision: 'approved' | 'rejected'): Promise<boolean> {
+  if (decision === 'approved') {
+    return playNotificationChime(false);
+  }
+  if (!isNotificationSoundEnabled()) {
+    return false;
+  }
+  const ctx = getAudioContext();
+  if (!ctx) return false;
+  if (ctx.state === 'suspended') {
+    try {
+      await ctx.resume();
+    } catch {
+      return false;
+    }
+  }
+  if (ctx.state !== 'running') {
+    return false;
+  }
+
+  const now = ctx.currentTime;
+  const notes = [
+    {freq: 440, start: 0, duration: 0.16, peak: 0.18},
+    {freq: 329.63, start: 0.14, duration: 0.28, peak: 0.16},
+  ];
+  for (const note of notes) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(note.freq, now + note.start);
+
+    gain.gain.setValueAtTime(0.0001, now + note.start);
+    gain.gain.exponentialRampToValueAtTime(note.peak, now + note.start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + note.start + note.duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start(now + note.start);
+    osc.stop(now + note.start + note.duration + 0.02);
+  }
+  return true;
+}
+
 export function showBrowserNotification(title: string, body: string, onClick?: () => void): void {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;

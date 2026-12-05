@@ -83,6 +83,9 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
 
   // Package upload state
   const [zipFileToUpload, setZipFileToUpload] = useState<File | null>(null);
+  const [uploadSoftwareName, setUploadSoftwareName] = useState(
+    portal.currentPackage.softwareName || '',
+  );
   const [uploadingZip, setUploadingZip] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<string | null>(null);
   const [deletingPackage, setDeletingPackage] = useState(false);
@@ -94,6 +97,9 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
 
   // WinZip builder state
   const [builderFiles, setBuilderFiles] = useState<SelectedBuilderFile[]>([]);
+  const [builderSoftwareName, setBuilderSoftwareName] = useState(
+    portal.currentPackage.softwareName || '',
+  );
   const [builderPackageName, setBuilderPackageName] = useState(
     `${portal.appInfo.appName.replace(/[^a-zA-Z0-9_-]/g, '_')}_Setup_v${portal.appInfo.version}.zip`,
   );
@@ -106,10 +112,13 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
 
   // App info form state
   const [appName, setAppName] = useState(portal.appInfo.appName);
+  const [softwareName, setSoftwareName] = useState(portal.currentPackage.softwareName || '');
   const [tagline, setTagline] = useState(portal.appInfo.tagline);
   const [description, setDescription] = useState(portal.appInfo.description);
   const [version, setVersion] = useState(portal.appInfo.version);
   const [platform, setPlatform] = useState(portal.appInfo.platform);
+  const [ownerName, setOwnerName] = useState(portal.appInfo.ownerName || '');
+  const [ownerTitle, setOwnerTitle] = useState(portal.appInfo.ownerTitle || '');
   const [ownerEmail, setOwnerEmail] = useState(portal.appInfo.ownerEmail);
   const [releaseNotesText, setReleaseNotesText] = useState(portal.appInfo.releaseNotes.join('\n'));
   const [features, setFeatures] = useState<AppFeature[]>(portal.appInfo.features);
@@ -121,14 +130,17 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
 
   useEffect(() => {
     setAppName(portal.appInfo.appName);
+    setSoftwareName(portal.currentPackage.softwareName || '');
     setTagline(portal.appInfo.tagline);
     setDescription(portal.appInfo.description);
     setVersion(portal.appInfo.version);
     setPlatform(portal.appInfo.platform);
+    setOwnerName(portal.appInfo.ownerName || '');
+    setOwnerTitle(portal.appInfo.ownerTitle || '');
     setOwnerEmail(portal.appInfo.ownerEmail);
     setReleaseNotesText(portal.appInfo.releaseNotes.join('\n'));
     setFeatures(portal.appInfo.features);
-  }, [portal.appInfo]);
+  }, [portal.appInfo, portal.currentPackage.softwareName]);
 
   const checkAuth = useCallback(async (currentToken: string | null) => {
     setAuthLoading(true);
@@ -361,6 +373,7 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
     blob: Blob,
     filename: string,
     optionalVersion: string | undefined,
+    optionalSoftwareName: string | undefined,
     onProgress: (label: string) => void,
   ) => {
     if (!token) throw new Error('Session expirée, veuillez vous reconnecter.');
@@ -417,6 +430,7 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
         totalChunks,
         filename,
         version: optionalVersion,
+        softwareName: optionalSoftwareName,
       }),
     });
     const completeData = await readApiJson<{ok?: boolean}>(completeRes);
@@ -432,8 +446,12 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
     setUploadProgress(null);
     setPackageFeedback(null);
     try {
-      await uploadBlobInChunks(zipFileToUpload, zipFileToUpload.name, undefined, (msg) =>
-        setUploadProgress(msg),
+      await uploadBlobInChunks(
+        zipFileToUpload,
+        zipFileToUpload.name,
+        undefined,
+        uploadSoftwareName.trim() || undefined,
+        (msg) => setUploadProgress(msg),
       );
       setZipFileToUpload(null);
       setPackageFeedback({
@@ -524,7 +542,13 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
         ? builderPackageName.trim()
         : `${builderPackageName.trim() || 'Application_Setup'}.zip`;
 
-      await uploadBlobInChunks(zipBlob, finalName, builderVersion, (msg) => setBuildProgress(msg));
+      await uploadBlobInChunks(
+        zipBlob,
+        finalName,
+        builderVersion,
+        builderSoftwareName.trim() || undefined,
+        (msg) => setBuildProgress(msg),
+      );
 
       setBuilderFiles([]);
       await onPortalUpdated();
@@ -557,10 +581,13 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
         },
         body: JSON.stringify({
           appName,
+          softwareName,
           tagline,
           description,
           version,
           platform,
+          ownerName,
+          ownerTitle,
           ownerEmail,
           releaseNotes: releaseNotesText
             .split('\n')
@@ -977,6 +1004,11 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
                 </>
               ) : (
                 <>
+                  {portal.currentPackage.softwareName && (
+                    <p className="font-display text-base font-bold text-slate-900">
+                      {portal.currentPackage.softwareName}
+                    </p>
+                  )}
                   <div className="flex flex-wrap items-center gap-2.5">
                     {!confirmDeletePackage ? (
                       <button
@@ -1010,7 +1042,7 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
                       </span>
                     )}
                     <FileArchive className="h-5 w-5 text-blue-700 shrink-0" aria-hidden="true" />
-                    <span className="font-mono text-base font-semibold text-slate-900 break-all">
+                    <span className="font-mono text-sm font-semibold text-slate-800 break-all">
                       {portal.currentPackage.filename}
                     </span>
                   </div>
@@ -1080,6 +1112,21 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
                   className="sr-only"
                 />
               </label>
+
+              <div>
+                <label htmlFor="upload-soft-name" className="block text-sm font-medium text-slate-800">
+                  Nom de l’application importée
+                </label>
+                <input
+                  id="upload-soft-name"
+                  type="text"
+                  maxLength={80}
+                  value={uploadSoftwareName}
+                  onChange={(e) => setUploadSoftwareName(e.target.value)}
+                  placeholder="Ex. Chiffrage elec"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+                />
+              </div>
 
               <button
                 type="submit"
@@ -1165,6 +1212,21 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
                   ))}
                 </div>
               )}
+
+              <div>
+                <label htmlFor="builder-soft-name" className="block text-sm font-medium text-slate-800">
+                  Nom de l’application
+                </label>
+                <input
+                  id="builder-soft-name"
+                  type="text"
+                  maxLength={80}
+                  value={builderSoftwareName}
+                  onChange={(e) => setBuilderSoftwareName(e.target.value)}
+                  placeholder="Ex. Chiffrage elec"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+                />
+              </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
@@ -1253,7 +1315,7 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <div>
                 <label htmlFor="cfg-name" className="block text-sm font-medium text-slate-800">
-                  Nom de l’application
+                  Titre principal du portail
                 </label>
                 <input
                   id="cfg-name"
@@ -1261,6 +1323,20 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
                   required
                   value={appName}
                   onChange={(e) => setAppName(e.target.value)}
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+                />
+              </div>
+              <div>
+                <label htmlFor="cfg-software-name" className="block text-sm font-medium text-slate-800">
+                  Nom de l’application importée
+                </label>
+                <input
+                  id="cfg-software-name"
+                  type="text"
+                  maxLength={80}
+                  value={softwareName}
+                  onChange={(e) => setSoftwareName(e.target.value)}
+                  placeholder="Ex. Chiffrage elec"
                   className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
                 />
               </div>
@@ -1300,6 +1376,32 @@ export const OwnerConsole: React.FC<OwnerConsoleProps> = ({
                   required
                   value={platform}
                   onChange={(e) => setPlatform(e.target.value)}
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+                />
+              </div>
+              <div>
+                <label htmlFor="cfg-owner-name" className="block text-sm font-medium text-slate-800">
+                  Nom et prénom du créateur
+                </label>
+                <input
+                  id="cfg-owner-name"
+                  type="text"
+                  value={ownerName}
+                  onChange={(e) => setOwnerName(e.target.value)}
+                  placeholder="Ex. Elouad Mohammed"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+                />
+              </div>
+              <div>
+                <label htmlFor="cfg-owner-title" className="block text-sm font-medium text-slate-800">
+                  Titre / Fonction
+                </label>
+                <input
+                  id="cfg-owner-title"
+                  type="text"
+                  value={ownerTitle}
+                  onChange={(e) => setOwnerTitle(e.target.value)}
+                  placeholder="Ex. Software & Web Developer"
                   className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
                 />
               </div>

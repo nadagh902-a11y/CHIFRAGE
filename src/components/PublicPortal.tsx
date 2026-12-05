@@ -1,5 +1,6 @@
-import React, {useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
+  Bell,
   CheckCircle2,
   Clock,
   Download,
@@ -10,6 +11,7 @@ import {
   RefreshCw,
   Send,
   ShieldCheck,
+  X,
   XCircle,
 } from 'lucide-react';
 import type {
@@ -19,6 +21,11 @@ import type {
 } from '../shared/types';
 import {readApiJson} from '../utils/api';
 import {formatBytes, formatDateFr, shortSha256} from '../utils/format';
+import {
+  playDecisionSound,
+  showBrowserNotification,
+  unlockNotificationAudio,
+} from '../utils/sound';
 
 interface PublicPortalProps {
   portal: PublicPortalData;
@@ -58,31 +65,77 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
   const [ticketStatus, setTicketStatus] = useState<RequesterStatusResponse | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [checkingStatus, setCheckingStatus] = useState(false);
+  const [decisionAlert, setDecisionAlert] = useState<{
+    status: 'approved' | 'rejected';
+    downloadUrl: string | null;
+    packageFilename: string;
+  } | null>(null);
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
+  );
 
-  const fetchTicketStatus = async (currentTicket: SavedTicket) => {
-    setCheckingStatus(true);
-    try {
-      const res = await fetch(
-        `/api/requests/${encodeURIComponent(currentTicket.requestId)}/status?secret=${encodeURIComponent(currentTicket.requesterSecret)}`,
-      );
-      if (res.status === 404) {
-        localStorage.removeItem(STORAGE_KEY);
-        setTicket(null);
-        setTicketStatus(null);
-        return;
+  const lastObservedStatusRef = useRef<string | null>(null);
+
+  const applyIncomingStatus = useCallback((data: RequesterStatusResponse) => {
+    const prevStatus = lastObservedStatusRef.current;
+    lastObservedStatusRef.current = data.status;
+    setTicketStatus(data);
+    setStatusError(null);
+
+    if (
+      prevStatus === 'pending' &&
+      (data.status === 'approved' || data.status === 'rejected')
+    ) {
+      setDecisionAlert({
+        status: data.status,
+        downloadUrl: data.downloadUrl,
+        packageFilename: data.packageFilename,
+      });
+      void playDecisionSound(data.status);
+      if (data.status === 'approved') {
+        showBrowserNotification(
+          'Téléchargement autorisé !',
+          `Votre accès à ${data.packageFilename} vient d’être accepté par le propriétaire.`,
+          () => {
+            document.getElementById('telechargement')?.scrollIntoView({behavior: 'smooth'});
+          },
+        );
+      } else {
+        showBrowserNotification(
+          'Demande de téléchargement refusée',
+          `Le propriétaire n’a pas autorisé le téléchargement de ${data.packageFilename}.`,
+        );
       }
-      const data = await readApiJson<RequesterStatusResponse>(res);
-      if (!res.ok) {
-        throw new Error(data.error || 'Impossible de vérifier le statut.');
-      }
-      setTicketStatus(data);
-      setStatusError(null);
-    } catch (err) {
-      setStatusError(err instanceof Error ? err.message : 'Erreur réseau');
-    } finally {
-      setCheckingStatus(false);
     }
-  };
+  }, []);
+
+  const fetchTicketStatus = useCallback(
+    async (currentTicket: SavedTicket) => {
+      setCheckingStatus(true);
+      try {
+        const res = await fetch(
+          `/api/requests/${encodeURIComponent(currentTicket.requestId)}/status?secret=${encodeURIComponent(currentTicket.requesterSecret)}`,
+        );
+        if (res.status === 404) {
+          localStorage.removeItem(STORAGE_KEY);
+          lastObservedStatusRef.current = null;
+          setTicket(null);
+          setTicketStatus(null);
+          return;
+        }
+        const data = await readApiJson<RequesterStatusResponse>(res);
+        if (!res.ok) {
+          throw new Error(data.error || 'Impossible de vérifier le statut.');
+        }
+        applyIncomingStatus(data);
+      } catch (err) {
+        setStatusError(err instanceof Error ? err.message : 'Erreur réseau');
+      } finally {
+        setCheckingStatus(false);
+      }
+    },
+    [applyIncomingStatus],
+  );
 
   useEffect(() => {
     if (!ticket) return;
@@ -91,15 +144,51 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
     if (ticketStatus?.status === 'approved' || ticketStatus?.status === 'rejected') {
       return;
     }
-    const timer = window.setInterval(() => {
+
+    const source = new EventSource(
+      `/api/requests/${encodeURIComponent(ticket.requestId)}/events?secret=${encodeURIComponent(ticket.requesterSecret)}`,
+    );
+
+    source.addEventListener('status:updated', (evt) => {
+      try {
+        const data = JSON.parse((evt as MessageEvent).data) as RequesterStatusResponse;
+        applyIncomingStatus(data);
+      } catch {
+        // Ignore malformed payload
+      }
+    });
+
+    source.addEventListener('status:deleted', () => {
+      localStorage.removeItem(STORAGE_KEY);
+      lastObservedStatusRef.current = null;
+      setTicket(null);
+      setTicketStatus(null);
+    });
+
+    const fallbackTimer = window.setInterval(() => {
       void fetchTicketStatus(ticket);
-    }, 4000);
-    return () => window.clearInterval(timer);
-  }, [ticket, ticketStatus?.status]);
+    }, 10000);
+
+    return () => {
+      source.close();
+      window.clearInterval(fallbackTimer);
+    };
+  }, [ticket, ticketStatus?.status, fetchTicketStatus, applyIncomingStatus]);
+
+  const handleRequestBrowserNotifications = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    try {
+      const result = await Notification.requestPermission();
+      setNotifPermission(result);
+    } catch {
+      // Ignore denied permission
+    }
+  };
 
   const handleSubmitRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    void unlockNotificationAudio();
 
     if (requesterName.trim().length < 2) {
       setFormError('Veuillez entrer votre nom complet.');
@@ -134,6 +223,8 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
         ownerEmailMasked: data.ownerEmailMasked,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+      lastObservedStatusRef.current = 'pending';
+      setDecisionAlert(null);
       setTicket(saved);
       setTicketStatus(null);
     } catch (err) {
@@ -145,6 +236,8 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
 
   const handleResetTicket = () => {
     localStorage.removeItem(STORAGE_KEY);
+    lastObservedStatusRef.current = null;
+    setDecisionAlert(null);
     setTicket(null);
     setTicketStatus(null);
     setStatusError(null);
@@ -161,23 +254,49 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
       <section className="mx-auto max-w-6xl px-6 pt-12 pb-10 lg:pt-16 lg:pb-12">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-stretch">
           <div className="flex flex-col justify-center lg:col-span-6 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500">
-              <span>Version {appInfo.version}</span>
-              <span aria-hidden="true">·</span>
-              <span>Archive WinZip (.zip)</span>
-              <span aria-hidden="true">·</span>
-              <span>{appInfo.platform}</span>
-            </div>
-
-            <h1 className="mt-4 font-display text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl leading-[1.12] break-words [overflow-wrap:anywhere]">
+            <h1 className="font-display text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl leading-[1.12] break-words [overflow-wrap:anywhere]">
               {appInfo.appName}
             </h1>
+            {(appInfo.ownerName || appInfo.ownerTitle) && (
+              <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
+                {appInfo.ownerName && (
+                  <span className="font-display font-semibold text-slate-900">
+                    {appInfo.ownerName}
+                  </span>
+                )}
+                {appInfo.ownerName && appInfo.ownerTitle && (
+                  <span aria-hidden="true" className="text-slate-300">
+                    ·
+                  </span>
+                )}
+                {appInfo.ownerTitle && (
+                  <span className="font-medium text-blue-700">{appInfo.ownerTitle}</span>
+                )}
+              </div>
+            )}
             <p className="mt-4 text-lg font-medium text-slate-700 leading-relaxed max-w-xl">
               {appInfo.tagline}
             </p>
             <p className="mt-3 text-base text-slate-600 leading-relaxed max-w-xl">
               {appInfo.description}
             </p>
+            {!currentPackage.isRemoved && currentPackage.softwareName && (
+              <p className="mt-4 text-sm text-slate-700">
+                Application actuellement disponible :{' '}
+                <span className="font-display font-bold text-slate-900">
+                  {currentPackage.softwareName}
+                </span>
+              </p>
+            )}
+            <div
+              className={`${!currentPackage.isRemoved && currentPackage.softwareName ? 'mt-1.5' : 'mt-4'} flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500`}
+            >
+              <span>Version {appInfo.version}</span>
+              <span aria-hidden="true">·</span>
+              <span>Archive WinZip (.zip)</span>
+              <span aria-hidden="true">·</span>
+              <span>{appInfo.platform}</span>
+            </div>
 
             <div className="mt-8 flex flex-wrap items-center gap-5">
               <button
@@ -223,10 +342,26 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
         {/* Full-width 4-column summary strip below hero split */}
         <div className="mt-10 grid grid-cols-1 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white sm:grid-cols-2 sm:divide-y-0 sm:divide-x lg:grid-cols-4">
           <div className="p-5">
-            <p className="text-xs font-medium text-slate-500">Pack WinZip officiel</p>
-            <p className="mt-1.5 font-mono text-sm font-medium text-slate-900 truncate" title={currentPackage.filename}>
-              {currentPackage.isRemoved ? 'Aucune archive en ligne' : currentPackage.filename}
-            </p>
+            <p className="text-xs font-medium text-slate-500">Application / Pack WinZip</p>
+            {currentPackage.isRemoved ? (
+              <p className="mt-1.5 font-mono text-sm font-medium text-slate-900 truncate">
+                Aucune archive en ligne
+              </p>
+            ) : (
+              <>
+                {currentPackage.softwareName && (
+                  <p className="mt-1 font-display text-sm font-bold text-slate-900 truncate">
+                    {currentPackage.softwareName}
+                  </p>
+                )}
+                <p
+                  className={`${currentPackage.softwareName ? 'mt-0.5 text-xs text-slate-500' : 'mt-1.5 text-sm text-slate-900'} font-mono font-medium truncate`}
+                  title={currentPackage.filename}
+                >
+                  {currentPackage.filename}
+                </p>
+              </>
+            )}
           </div>
           <div className="p-5">
             <p className="text-xs font-medium text-slate-500">Taille de l’archive</p>
@@ -297,7 +432,9 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
               <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
                 <div>
                   <h3 className="font-display text-lg font-semibold text-slate-900">
-                    Contenu de l’archive WinZip
+                    {currentPackage.softwareName && !currentPackage.isRemoved
+                      ? `Archive : ${currentPackage.softwareName}`
+                      : 'Contenu de l’archive WinZip'}
                   </h3>
                   <p className="mt-1 text-xs text-slate-500">
                     Mis à jour le {formatDateFr(currentPackage.uploadedAt)}
@@ -359,8 +496,10 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
                 <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Accès contrôlé par le propriétaire</span>
               </div>
-              <h2 className="font-display text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-                Télécharger l’archive
+              <h2 className="font-display text-xl font-bold tracking-tight text-slate-900 sm:text-2xl break-words">
+                {!currentPackage.isRemoved && currentPackage.softwareName
+                  ? `Télécharger ${currentPackage.softwareName}`
+                  : 'Télécharger l’archive'}
                 <span className="mt-1.5 block font-mono text-sm sm:text-base font-medium text-slate-700 break-all">
                   {currentPackage.filename}
                 </span>
@@ -524,6 +663,16 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
                           />
                           Vérifier maintenant
                         </button>
+                        {notifPermission === 'default' && (
+                          <button
+                            type="button"
+                            onClick={() => void handleRequestBrowserNotifications()}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-sm font-medium text-blue-800 hover:bg-blue-100 transition-colors cursor-pointer"
+                          >
+                            <Bell className="h-4 w-4" aria-hidden="true" />
+                            Activer l’alerte bureau
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={handleResetTicket}
@@ -608,6 +757,14 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
             <span className="font-display font-semibold text-slate-800">{appInfo.appName}</span>
             <span aria-hidden="true">·</span>
             <span>Version {appInfo.version}</span>
+            {(appInfo.ownerName || appInfo.ownerTitle) && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-slate-700">
+                  {[appInfo.ownerName, appInfo.ownerTitle].filter(Boolean).join(' — ')}
+                </span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
             <span className="inline-flex items-center gap-1.5">
               <ShieldCheck className="h-4 w-4 text-slate-400" aria-hidden="true" />
@@ -629,6 +786,64 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
           </div>
         </div>
       </footer>
+
+      {decisionAlert && (
+        <aside
+          aria-live="assertive"
+          aria-label="Notification de réponse à votre demande"
+          className="fixed bottom-5 right-5 z-50 w-[calc(100vw-2.5rem)] max-w-md"
+        >
+          <div
+            role="alert"
+            className={`rounded-xl border bg-white p-4 shadow-xl ring-1 ring-slate-900/5 ${
+              decisionAlert.status === 'approved' ? 'border-emerald-300' : 'border-red-200'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                {decisionAlert.status === 'approved' ? (
+                  <CheckCircle2 className="h-5 w-5 text-emerald-700 mt-0.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <XCircle className="h-5 w-5 text-red-700 mt-0.5 shrink-0" aria-hidden="true" />
+                )}
+                <div className="space-y-1">
+                  <p className="font-display text-sm font-bold text-slate-900">
+                    {decisionAlert.status === 'approved'
+                      ? 'Accès accepté — Téléchargement prêt'
+                      : 'Demande refusée'}
+                  </p>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    {decisionAlert.status === 'approved'
+                      ? `Le propriétaire a autorisé le téléchargement de ${decisionAlert.packageFilename}.`
+                      : 'Le propriétaire n’a pas autorisé le téléchargement pour cette demande.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDecisionAlert(null)}
+                aria-label="Fermer la notification"
+                className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {decisionAlert.status === 'approved' && decisionAlert.downloadUrl && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <a
+                  href={decisionAlert.downloadUrl}
+                  onClick={() => setDecisionAlert(null)}
+                  className="inline-flex max-w-full items-center gap-2 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 transition-colors"
+                >
+                  <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="break-all">Télécharger {decisionAlert.packageFilename}</span>
+                </a>
+              </div>
+            )}
+          </div>
+        </aside>
+      )}
     </main>
   );
 };

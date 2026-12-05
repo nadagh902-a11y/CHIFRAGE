@@ -97,15 +97,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               <span className="font-mono tabular-nums">{pendingRequestsCount}</span>
             </button>
           )}
-          {activeView === 'public' ? (
-            <button
-              type="button"
-              onClick={() => onJumpToSection('telechargement')}
-              className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Télécharger (.zip)
-            </button>
-          ) : (
+          {activeView === 'admin' && (
             <button
               type="button"
               onClick={() => onNavigateView('public')}

@@ -316,6 +316,8 @@ function defaultAppInfo(): AppInfo {
       'Téléchargez le pack d’installation complet de notre application. Chaque demande est vérifiée par le propriétaire afin de garantir une distribution maîtrisée et sécurisée de l’archive d’installation.',
     version: '1.0.0',
     platform: 'Windows 10 / Windows 11 (64-bit)',
+    ownerName: 'Elouad Mohammed',
+    ownerTitle: 'Software & Web Developer',
     ownerEmail: process.env.OWNER_EMAIL || 'salammohamed1888@gmail.com',
     releaseNotes: [
       'Archive WinZip (.zip) compressée avec vérification d’intégrité SHA-256.',
@@ -349,11 +351,25 @@ async function initDatabase(): Promise<DatabaseSchema> {
   if (fs.existsSync(DB_PATH)) {
     try {
       const parsed = JSON.parse(fs.readFileSync(DB_PATH, 'utf8')) as DatabaseSchema;
+      let needsSave = false;
+      if (!parsed.appInfo.ownerName) {
+        parsed.appInfo.ownerName = 'Elouad Mohammed';
+        needsSave = true;
+      }
+      if (!parsed.appInfo.ownerTitle) {
+        parsed.appInfo.ownerTitle = 'Software & Web Developer';
+        needsSave = true;
+      }
+      if (!parsed.currentPackage.isRemoved && !parsed.currentPackage.softwareName) {
+        parsed.currentPackage.softwareName = 'Chiffrage elec';
+        needsSave = true;
+      }
       if (!parsed.currentPackage?.isRemoved && !fs.existsSync(ACTIVE_ZIP_PATH)) {
         const starter = await createStarterZip(parsed.appInfo);
         fs.writeFileSync(ACTIVE_ZIP_PATH, starter.buffer);
         parsed.currentPackage = {
           filename: sanitizeFilename(`${parsed.appInfo.appName}_Setup_v${parsed.appInfo.version}.zip`),
+          softwareName: parsed.currentPackage?.softwareName || 'Chiffrage elec',
           sizeBytes: starter.buffer.byteLength,
           sha256: starter.sha256,
           uploadedAt: new Date().toISOString(),
@@ -362,6 +378,9 @@ async function initDatabase(): Promise<DatabaseSchema> {
           isDefaultSample: true,
           isRemoved: false,
         };
+        needsSave = true;
+      }
+      if (needsSave) {
         atomicWriteJson(DB_PATH, parsed);
       }
       dbCache = parsed;
@@ -379,6 +398,7 @@ async function initDatabase(): Promise<DatabaseSchema> {
     appInfo,
     currentPackage: {
       filename: 'MonApplication_Setup_v1.0.0.zip',
+      softwareName: 'Chiffrage elec',
       sizeBytes: starter.buffer.byteLength,
       sha256: starter.sha256,
       uploadedAt: new Date().toISOString(),
@@ -625,6 +645,7 @@ function toAdminRequestItem(r: StoredRequest): AdminRequestItem {
 }
 
 const adminEventClients = new Set<Response>();
+const requesterEventClients = new Map<string, Set<Response>>();
 
 function broadcastAdminEvent(eventName: string, payload: unknown): void {
   const data = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
@@ -633,6 +654,19 @@ function broadcastAdminEvent(eventName: string, payload: unknown): void {
       client.write(data);
     } catch {
       adminEventClients.delete(client);
+    }
+  }
+}
+
+function broadcastRequesterEvent(requestId: string, eventName: string, payload: unknown): void {
+  const clients = requesterEventClients.get(requestId);
+  if (!clients || clients.size === 0) return;
+  const data = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of clients) {
+    try {
+      client.write(data);
+    } catch {
+      clients.delete(client);
     }
   }
 }
@@ -708,7 +742,9 @@ async function startServer() {
 
     const mailResult = await sendOwnerNotificationEmail({
       ownerEmail: db.appInfo.ownerEmail,
-      appName: db.appInfo.appName,
+      appName: db.currentPackage.softwareName
+        ? `${db.currentPackage.softwareName} (${db.appInfo.appName})`
+        : db.appInfo.appName,
       version: db.appInfo.version,
       packageFilename: db.currentPackage.filename,
       requesterName,
@@ -787,6 +823,74 @@ async function startServer() {
       decidedAt: record.decidedAt,
       downloadUrl,
       packageFilename: db.currentPackage.filename,
+    });
+  });
+
+  // Real-time SSE stream for requester waiting for approval/rejection
+  app.get('/api/requests/:requestId/events', (req: Request, res: Response) => {
+    const requestId = String(req.params.requestId || '');
+    const secret = typeof req.query.secret === 'string' ? req.query.secret : '';
+    if (!/^[a-zA-Z0-9_-]+$/.test(requestId) || !secret) {
+      res.status(400).json({error: 'Paramètres de suivi invalides.'});
+      return;
+    }
+
+    const db = getDb();
+    const record = db.requests.find((r) => r.id === requestId);
+    if (!record || !safeEqualStrings(sha256Hex(secret), record.requesterSecretHash)) {
+      res.status(404).json({error: 'Demande introuvable ou accès non autorisé.'});
+      return;
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    const downloadUrl =
+      record.status === 'approved' && record.downloadToken
+        ? `/api/package/download/${encodeURIComponent(record.id)}?token=${encodeURIComponent(record.downloadToken)}`
+        : null;
+
+    res.write(
+      `event: status:updated\ndata: ${JSON.stringify({
+        id: record.id,
+        requesterName: record.requesterName,
+        requesterEmail: record.requesterEmail,
+        status: record.status,
+        createdAt: record.createdAt,
+        decidedAt: record.decidedAt,
+        downloadUrl,
+        packageFilename: db.currentPackage.filename,
+      })}\n\n`,
+    );
+
+    let set = requesterEventClients.get(requestId);
+    if (!set) {
+      set = new Set();
+      requesterEventClients.set(requestId, set);
+    }
+    set.add(res);
+
+    const keepAlive = setInterval(() => {
+      try {
+        res.write(': keepalive\n\n');
+      } catch {
+        clearInterval(keepAlive);
+        set?.delete(res);
+      }
+    }, 25000);
+
+    req.on('close', () => {
+      clearInterval(keepAlive);
+      const clients = requesterEventClients.get(requestId);
+      if (clients) {
+        clients.delete(res);
+        if (clients.size === 0) {
+          requesterEventClients.delete(requestId);
+        }
+      }
     });
   });
 
@@ -872,6 +976,20 @@ async function startServer() {
     saveDb(db);
     broadcastAdminEvent('request:updated', {
       request: toAdminRequestItem(record),
+    });
+    const requesterDownloadUrl =
+      record.status === 'approved' && record.downloadToken
+        ? `/api/package/download/${encodeURIComponent(record.id)}?token=${encodeURIComponent(record.downloadToken)}`
+        : null;
+    broadcastRequesterEvent(record.id, 'status:updated', {
+      id: record.id,
+      requesterName: record.requesterName,
+      requesterEmail: record.requesterEmail,
+      status: record.status,
+      createdAt: record.createdAt,
+      decidedAt: record.decidedAt,
+      downloadUrl: requesterDownloadUrl,
+      packageFilename: db.currentPackage.filename,
     });
     res.json({
       id: record.id,
@@ -1060,6 +1178,20 @@ async function startServer() {
     broadcastAdminEvent('request:updated', {
       request: toAdminRequestItem(record),
     });
+    const requesterDownloadUrl =
+      record.status === 'approved' && record.downloadToken
+        ? `/api/package/download/${encodeURIComponent(record.id)}?token=${encodeURIComponent(record.downloadToken)}`
+        : null;
+    broadcastRequesterEvent(record.id, 'status:updated', {
+      id: record.id,
+      requesterName: record.requesterName,
+      requesterEmail: record.requesterEmail,
+      status: record.status,
+      createdAt: record.createdAt,
+      decidedAt: record.decidedAt,
+      downloadUrl: requesterDownloadUrl,
+      packageFilename: db.currentPackage.filename,
+    });
     res.json({
       request: toAdminRequestItem(record),
       downloadUrl,
@@ -1078,12 +1210,13 @@ async function startServer() {
     }
     saveDb(db);
     broadcastAdminEvent('request:deleted', {id});
+    broadcastRequesterEvent(id, 'status:deleted', {id});
     res.json({ok: true});
   });
 
   // Admin: update app showcase metadata
   app.put('/api/admin/app-info', requireAdmin, (req: Request, res: Response) => {
-    const body = req.body as Partial<AppInfo>;
+    const body = req.body as Partial<AppInfo> & {softwareName?: string};
     const db = getDb();
 
     const appName =
@@ -1110,6 +1243,20 @@ async function startServer() {
       typeof body.ownerEmail === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.ownerEmail.trim())
         ? body.ownerEmail.trim().toLowerCase().slice(0, 160)
         : db.appInfo.ownerEmail;
+    const ownerName =
+      typeof body.ownerName === 'string'
+        ? body.ownerName.trim().slice(0, 80)
+        : (db.appInfo.ownerName ?? 'Elouad Mohammed');
+    const ownerTitle =
+      typeof body.ownerTitle === 'string'
+        ? body.ownerTitle.trim().slice(0, 100)
+        : (db.appInfo.ownerTitle ?? 'Software & Web Developer');
+    if (typeof body.softwareName === 'string' && !db.currentPackage.isRemoved) {
+      const cleaned = body.softwareName.trim().slice(0, 80);
+      if (cleaned) {
+        db.currentPackage.softwareName = cleaned;
+      }
+    }
 
     const releaseNotes = Array.isArray(body.releaseNotes)
       ? body.releaseNotes
@@ -1140,12 +1287,14 @@ async function startServer() {
       description,
       version,
       platform,
+      ownerName,
+      ownerTitle,
       ownerEmail,
       releaseNotes,
       features,
     };
     saveDb(db);
-    res.json({appInfo: db.appInfo});
+    res.json({appInfo: db.appInfo, currentPackage: db.currentPackage});
   });
 
   // Admin: chunked .zip upload (bypasses 32MB reverse-proxy body limits)
@@ -1211,6 +1360,8 @@ async function startServer() {
     const rawFilename = typeof req.body?.filename === 'string' ? req.body.filename : '';
     const optionalVersion =
       typeof req.body?.version === 'string' ? req.body.version.trim().slice(0, 32) : '';
+    const optionalSoftwareName =
+      typeof req.body?.softwareName === 'string' ? req.body.softwareName.trim().slice(0, 80) : '';
 
     if (
       !/^up_[a-f0-9]+$/.test(uploadId) ||
@@ -1269,8 +1420,15 @@ async function startServer() {
         db.appInfo.version = optionalVersion;
       }
 
+      const derivedSoftwareName =
+        optionalSoftwareName ||
+        db.currentPackage.softwareName ||
+        safeName.replace(/\.zip$/i, '').replace(/[_-]+/g, ' ').trim() ||
+        db.appInfo.appName;
+
       db.currentPackage = {
         filename: safeName,
+        softwareName: derivedSoftwareName,
         sizeBytes: fileBuffer.byteLength,
         sha256: sha256Hex(fileBuffer),
         uploadedAt: new Date().toISOString(),
@@ -1318,10 +1476,16 @@ async function startServer() {
 
         const db = getDb();
         const safeName = sanitizeFilename(file.originalname, `${db.appInfo.appName}_Setup.zip`);
+        const rawSoftwareName =
+          typeof req.body?.softwareName === 'string' ? req.body.softwareName.trim().slice(0, 80) : '';
         fs.writeFileSync(ACTIVE_ZIP_PATH, file.buffer);
 
         db.currentPackage = {
           filename: safeName,
+          softwareName:
+            rawSoftwareName ||
+            db.currentPackage.softwareName ||
+            safeName.replace(/\.zip$/i, '').replace(/[_-]+/g, ' ').trim(),
           sizeBytes: file.buffer.byteLength,
           sha256: sha256Hex(file.buffer),
           uploadedAt: new Date().toISOString(),
@@ -1425,9 +1589,15 @@ async function startServer() {
         );
 
         fs.writeFileSync(ACTIVE_ZIP_PATH, buffer);
+        const rawSoftwareName =
+          typeof req.body?.softwareName === 'string' ? req.body.softwareName.trim().slice(0, 80) : '';
         db.appInfo.version = version;
         db.currentPackage = {
           filename: safeZipName,
+          softwareName:
+            rawSoftwareName ||
+            db.currentPackage.softwareName ||
+            safeZipName.replace(/\.zip$/i, '').replace(/[_-]+/g, ' ').trim(),
           sizeBytes: buffer.byteLength,
           sha256: sha256Hex(buffer),
           uploadedAt: new Date().toISOString(),
@@ -1465,6 +1635,7 @@ async function startServer() {
     fs.rmSync(ACTIVE_ZIP_PATH, {force: true});
     db.currentPackage = {
       filename: 'Aucune archive en ligne',
+      softwareName: '',
       sizeBytes: 0,
       sha256: '',
       uploadedAt: new Date().toISOString(),

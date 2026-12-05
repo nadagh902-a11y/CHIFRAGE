@@ -5,6 +5,8 @@
     "description": "Téléchargez le pack d’installation complet de notre application. Chaque demande est vérifiée par le propriétaire afin de garantir une distribution maîtrisée et sécurisée de l’archive d’installation.",
     "version": "1.0.0",
     "platform": "Windows 10 / Windows 11 (64-bit)",
+    "ownerName": "Elouad Mohammed",
+    "ownerTitle": "Software & Web Developer",
     "ownerEmail": "salammohamed1888@gmail.com",
     "releaseNotes": [
       "Archive WinZip (.zip) compressée avec vérification d’intégrité SHA-256.",
@@ -28,6 +30,7 @@
   },
   "currentPackage": {
     "filename": "MonApplication_Setup_v1.0.0.zip",
+    "softwareName": "Chiffrage elec",
     "sizeBytes": 1019,
     "sha256": "8a2d2d3bdde750251e35cf98e10a5958091549abdce104778071780223d54240",
     "uploadedAt": "2026-12-04T09:40:04.342Z",

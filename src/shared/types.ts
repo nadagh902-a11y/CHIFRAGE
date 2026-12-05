@@ -11,6 +11,8 @@ export interface AppInfo {
   description: string;
   version: string;
   platform: string;
+  ownerName?: string;
+  ownerTitle?: string;
   ownerEmail: string;
   releaseNotes: string[];
   features: AppFeature[];
@@ -23,6 +25,7 @@ export interface PackageEntry {
 
 export interface PackageInfo {
   filename: string;
+  softwareName?: string;
   sizeBytes: number;
   sha256: string;
   uploadedAt: string;
