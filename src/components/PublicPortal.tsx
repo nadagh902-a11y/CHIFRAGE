@@ -254,29 +254,30 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
       <section className="mx-auto max-w-6xl px-6 pt-12 pb-10 lg:pt-16 lg:pb-12">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-stretch">
           <div className="flex flex-col justify-center lg:col-span-6 min-w-0">
-            <h1 className="font-display text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl leading-[1.12] break-words [overflow-wrap:anywhere]">
-              {appInfo.appName}
-            </h1>
             {(appInfo.ownerName || appInfo.ownerTitle) && (
-              <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
                 {appInfo.ownerName && (
-                  <span className="font-display font-semibold text-slate-900">
+                  <span className="font-display text-base font-bold text-slate-900">
                     {appInfo.ownerName}
                   </span>
                 )}
-                {appInfo.ownerName && appInfo.ownerTitle && (
-                  <span aria-hidden="true" className="text-slate-300">
-                    ·
-                  </span>
-                )}
+                <span aria-hidden="true" className="text-slate-300">
+                  ·
+                </span>
+                <span className="font-medium text-slate-700">Fondateur d’Aafaaq</span>
                 {appInfo.ownerTitle && (
-                  <span className="font-medium text-blue-700">{appInfo.ownerTitle}</span>
+                  <>
+                    <span aria-hidden="true" className="text-slate-300">
+                      ·
+                    </span>
+                    <span className="font-medium text-blue-700">{appInfo.ownerTitle}</span>
+                  </>
                 )}
               </div>
             )}
-            <p className="mt-4 text-lg font-medium text-slate-700 leading-relaxed max-w-xl">
+            <h1 className="mt-4 font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl leading-snug max-w-xl">
               {appInfo.tagline}
-            </p>
+            </h1>
             <p className="mt-3 text-base text-slate-600 leading-relaxed max-w-xl">
               {appInfo.description}
             </p>
@@ -754,14 +755,27 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
       <footer className="mx-auto mt-16 max-w-6xl border-t border-slate-200 px-6 pt-8 text-sm text-slate-500">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-display font-semibold text-slate-800">{appInfo.appName}</span>
+            <img
+              src="/assets/aistudio/Logo_77aef7d4.jpg"
+              alt="Logo Aafaaq Software Development"
+              className="h-9 w-9 rounded-lg object-contain border border-slate-200 bg-[#0b172a] shrink-0"
+            />
+            <span className="font-display font-bold text-slate-900">Aafaaq</span>
+            {appInfo.appName && appInfo.appName.trim().toLowerCase() !== 'aafaaq' && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-display font-semibold text-slate-800">{appInfo.appName}</span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
             <span>Version {appInfo.version}</span>
             {(appInfo.ownerName || appInfo.ownerTitle) && (
               <>
                 <span aria-hidden="true">·</span>
                 <span className="text-slate-700">
-                  {[appInfo.ownerName, appInfo.ownerTitle].filter(Boolean).join(' — ')}
+                  {[appInfo.ownerName, 'Fondateur d’Aafaaq', appInfo.ownerTitle]
+                    .filter(Boolean)
+                    .join(' — ')}
                 </span>
               </>
             )}

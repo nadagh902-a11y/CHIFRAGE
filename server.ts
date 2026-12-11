@@ -346,7 +346,7 @@ async function createStarterZip(appInfo: AppInfo): Promise<{
 
 function defaultAppInfo(): AppInfo {
   return {
-    appName: 'MonApplication Desktop',
+    appName: 'Aafaaq',
     tagline: 'Solution professionnelle Windows prête à installer via archive WinZip (.zip)',
     description:
       'Téléchargez le pack d’installation complet de notre application. Chaque demande est vérifiée par le propriétaire afin de garantir une distribution maîtrisée et sécurisée de l’archive d’installation.',
@@ -388,6 +388,10 @@ async function initDatabase(): Promise<DatabaseSchema> {
     try {
       const parsed = JSON.parse(fs.readFileSync(DB_PATH, 'utf8')) as DatabaseSchema;
       let needsSave = false;
+      if (!parsed.appInfo.appName || parsed.appInfo.appName === 'MonApplication Desktop') {
+        parsed.appInfo.appName = 'Aafaaq';
+        needsSave = true;
+      }
       if (!parsed.appInfo.ownerName) {
         parsed.appInfo.ownerName = 'Elouad Mohammed';
         needsSave = true;

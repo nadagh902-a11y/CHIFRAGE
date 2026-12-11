@@ -44,9 +44,23 @@ export const TopBar: React.FC<TopBarProps> = ({
             onNavigateView('public');
             window.scrollTo({top: 0, behavior: 'smooth'});
           }}
-          className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 truncate max-w-[220px]"
+          className="inline-flex items-center gap-3 shrink-0 min-w-0 max-w-[320px] group"
         >
-          {appName}
+          <span className="h-14 w-14 sm:h-16 sm:w-16 rounded-xl overflow-hidden border border-slate-200 bg-[#0b172a] shadow-xs shrink-0">
+            <img
+              src="/assets/aistudio/Logo_77aef7d4.jpg"
+              alt="Logo Aafaaq Software Development"
+              className="h-full w-full object-contain"
+            />
+          </span>
+          <span className="flex flex-col min-w-0">
+            <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap leading-tight">
+              Aafaaq
+            </span>
+            <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap leading-tight">
+              Software Development
+            </span>
+          </span>
         </a>
 
         <nav
@@ -123,6 +137,9 @@ export const TopBar: React.FC<TopBarProps> = ({
             </div>
             <span className="mt-1 font-display text-xs font-bold leading-tight text-slate-900 whitespace-nowrap">
               {displayOwnerName}
+            </span>
+            <span className="text-[10px] font-semibold leading-tight text-slate-600 whitespace-nowrap">
+              Fondateur — Aafaaq
             </span>
             <span className="text-[11px] font-medium leading-tight text-blue-700 whitespace-nowrap">
               {displayOwnerTitle}

@@ -1,6 +1,6 @@
 {
   "appInfo": {
-    "appName": "MonApplication Desktop",
+    "appName": "Aafaaq",
     "tagline": "Solution professionnelle Windows prête à installer via archive WinZip (.zip)",
     "description": "Téléchargez le pack d’installation complet de notre application. Chaque demande est vérifiée par le propriétaire afin de garantir une distribution maîtrisée et sécurisée de l’archive d’installation.",
     "version": "1.0.0",
@@ -29,15 +29,15 @@
     ]
   },
   "currentPackage": {
-    "filename": "MonApplication_Setup_v1.0.0.zip",
+    "filename": "MonApplication_Desktop_Setup_v1.0.0.zip",
     "softwareName": "Chiffrage elec",
-    "sizeBytes": 1019,
-    "sha256": "8a2d2d3bdde750251e35cf98e10a5958091549abdce104778071780223d54240",
-    "uploadedAt": "2026-12-04T09:40:04.342Z",
+    "sizeBytes": 1022,
+    "sha256": "de13190fea52158a26cd1f2e80d1699e6206a2b6b2397c442e1aafc550a6fe41",
+    "uploadedAt": "2026-12-11T19:49:42.876Z",
     "contentsPreview": [
       {
         "name": "LisezMoi_Installation.txt",
-        "size": 568
+        "size": 571
       },
       {
         "name": "Installer.bat",
@@ -49,7 +49,8 @@
       }
     ],
     "downloadCount": 0,
-    "isDefaultSample": true
+    "isDefaultSample": true,
+    "isRemoved": false
   },
   "requests": []
 }
