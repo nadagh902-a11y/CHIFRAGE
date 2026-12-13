@@ -65,8 +65,15 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <nav
           aria-label="Navigation principale"
-          className="hidden md:flex items-center gap-5 lg:gap-6 text-sm font-medium text-slate-600"
+          className="hidden lg:flex items-center gap-5 xl:gap-6 text-sm font-medium text-slate-600"
         >
+          <a
+            href="#applications"
+            onClick={(e) => handleSectionLink(e, 'applications')}
+            className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+          >
+            Applications
+          </a>
           <a
             href="#presentation"
             onClick={(e) => handleSectionLink(e, 'presentation')}
@@ -112,7 +119,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('admin')}
-              className="md:hidden inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-800 cursor-pointer"
+              className="lg:hidden inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-800 cursor-pointer"
             >
               <span>Demandes</span>
               <span className="font-mono tabular-nums">{pendingRequestsCount}</span>

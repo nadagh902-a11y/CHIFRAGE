@@ -19,6 +19,7 @@ import type {
   PublicPortalData,
   RequesterStatusResponse,
 } from '../shared/types';
+import {ApplicationsShowcase} from './ApplicationsShowcase';
 import {readApiJson} from '../utils/api';
 import {formatBytes, formatDateFr, shortSha256} from '../utils/format';
 import {
@@ -384,6 +385,9 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({portal, onOpenAdmin})
           </div>
         </div>
       </section>
+
+      {/* Applications conçues par Aafaaq */}
+      <ApplicationsShowcase />
 
       {/* Capabilities & Archive Inspector */}
       <section id="presentation" className="mx-auto max-w-6xl px-6 py-12">
