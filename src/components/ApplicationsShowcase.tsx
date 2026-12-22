@@ -5,23 +5,48 @@ interface AppScreenshot {
   src: string;
   title: string;
   caption: string;
+  orientation?: 'landscape' | 'portrait';
 }
 
 interface AafaaqApplication {
-  id: 'chiffrage' | 'tesbih' | 'boustane';
+  id: 'chiffrage' | 'tesbih' | 'boustane' | 'lignetopo';
   index: string;
   name: string;
   subtitle?: string;
   category: string;
   summary: string;
   gridClass: string;
+  highlights?: string[];
   screenshots: AppScreenshot[];
 }
 
 const AAFAAQ_APPLICATIONS: AafaaqApplication[] = [
   {
-    id: 'chiffrage',
+    id: 'lignetopo',
     index: '01',
+    name: 'LigneTopo',
+    category: 'Application mobile de topographie & relevé de lignes',
+    summary:
+      'Application mobile de relevé terrain sur fond cartographique satellite permettant d’implanter les supports (P1, P2…), de calculer automatiquement les distances entre points et d’exploiter les vues Carte, Schéma et Tableau.',
+    gridClass: 'grid-cols-1',
+    highlights: [
+      'Fond satellite / hybride avec suivi GPS en temps réel et précision affichée.',
+      'Placement des supports (P1 à P9…) et mesure automatique des portées en mètres.',
+      'Modes de travail Carte, Schéma et Tableau avec tracé de zone et export terrain.',
+    ],
+    screenshots: [
+      {
+        src: '/assets/aistudio/WhatsApp_Image_2026-12-22_at_14.38.06_e5ecb97d.jpeg',
+        title: 'LigneTopo — Relevé cartographique & supports',
+        caption:
+          'Vue satellite hybride montrant le positionnement des supports P1 à P8, les distances entre appuis et les commandes terrain (Marcher, + Support, Placer).',
+        orientation: 'portrait',
+      },
+    ],
+  },
+  {
+    id: 'chiffrage',
+    index: '02',
     name: 'Chiffrage Elec',
     category: 'Gestion des affaires & devis électriques',
     summary:
@@ -44,7 +69,7 @@ const AAFAAQ_APPLICATIONS: AafaaqApplication[] = [
   },
   {
     id: 'tesbih',
-    index: '02',
+    index: '03',
     name: 'Tesbih',
     category: 'Compteur Tasbih, Adhkar, Adhan & Rappels',
     summary:
@@ -91,7 +116,7 @@ const AAFAAQ_APPLICATIONS: AafaaqApplication[] = [
   },
   {
     id: 'boustane',
-    index: '03',
+    index: '04',
     name: 'بُستان الحروف (Boustane Al-Hourouf)',
     category: 'Plateforme éducative interactive',
     summary:
@@ -241,63 +266,147 @@ export const ApplicationsShowcase: React.FC = () => {
                 <p className="text-sm text-slate-600 leading-relaxed">{app.summary}</p>
               </div>
               <p className="text-xs font-medium text-slate-500 whitespace-nowrap shrink-0">
-                {app.category} · <span className="tabular-nums">{app.screenshots.length}</span> captures
+                {app.category} · <span className="tabular-nums">{app.screenshots.length}</span>{' '}
+                {app.screenshots.length > 1 ? 'captures' : 'capture'}
               </p>
             </header>
 
-            <div className={`grid gap-6 ${app.gridClass}`}>
-              {app.screenshots.map((shot, idx) => {
+            {app.screenshots.length === 1 && app.screenshots[0].orientation === 'portrait' ? (
+              (() => {
+                const shot = app.screenshots[0];
                 const isBroken = Boolean(failedImages[shot.src]);
                 return (
                   <button
-                    key={shot.src}
                     type="button"
                     onClick={() =>
                       setLightbox({
                         appName: app.name,
-                        index: idx,
+                        index: 0,
                         items: app.screenshots,
                       })
                     }
-                    className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left transition-colors hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 cursor-pointer"
+                    className="group grid w-full grid-cols-1 overflow-hidden rounded-xl border border-slate-200 bg-white text-left transition-colors hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 md:grid-cols-12 cursor-pointer"
                   >
-                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
+                    <div className="relative flex items-center justify-center bg-slate-900 p-6 sm:p-8 md:col-span-5">
                       {!isBroken ? (
-                        <img
-                          src={shot.src}
-                          alt={`${app.name} — ${shot.title}`}
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          onError={() =>
-                            setFailedImages((prev) => ({...prev, [shot.src]: true}))
-                          }
-                          className="h-full w-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.02]"
-                        />
+                        <div className="relative overflow-hidden rounded-2xl border border-slate-700 bg-slate-950 shadow-lg">
+                          <img
+                            src={shot.src}
+                            alt={`${app.name} — ${shot.title}`}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedImages((prev) => ({...prev, [shot.src]: true}))
+                            }
+                            className="max-h-[460px] w-auto object-contain transition-transform duration-200 group-hover:scale-[1.02]"
+                          />
+                        </div>
                       ) : (
-                        <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-slate-100 p-6 text-center text-slate-500">
+                        <div className="flex h-64 w-48 flex-col items-center justify-center gap-2 rounded-xl bg-slate-800 p-6 text-center text-slate-300">
                           <ImageOff className="h-7 w-7 text-slate-400" aria-hidden="true" />
                           <span className="text-xs font-medium">{shot.title}</span>
                         </div>
                       )}
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900/75 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+                        className="pointer-events-none absolute right-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-950/80 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100"
                       >
                         <Expand className="h-4 w-4" />
                       </span>
                     </div>
-                    <div className="flex-1 border-t border-slate-100 px-4 py-3.5">
-                      <p className="font-display text-sm font-semibold text-slate-900">
-                        {shot.title}
-                      </p>
-                      <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                        {shot.caption}
-                      </p>
+
+                    <div className="flex flex-col justify-center gap-5 border-t border-slate-100 p-6 sm:p-8 md:col-span-7 md:border-l md:border-t-0">
+                      <div>
+                        <p className="font-display text-lg font-bold text-slate-900">
+                          {shot.title}
+                        </p>
+                        <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                          {shot.caption}
+                        </p>
+                      </div>
+
+                      {app.highlights && app.highlights.length > 0 && (
+                        <ul className="space-y-2.5 border-t border-slate-100 pt-5 text-sm text-slate-700 list-disc pl-5">
+                          {app.highlights.map((item, idx) => (
+                            <li key={idx} className="leading-relaxed">
+                              {item}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      <div className="pt-1">
+                        <span className="inline-flex items-center gap-2 text-xs font-semibold text-blue-700 group-hover:underline">
+                          <Expand className="h-3.5 w-3.5" aria-hidden="true" />
+                          Afficher la capture en plein écran
+                        </span>
+                      </div>
                     </div>
                   </button>
                 );
-              })}
-            </div>
+              })()
+            ) : (
+              <div className={`grid gap-6 ${app.gridClass}`}>
+                {app.screenshots.map((shot, idx) => {
+                  const isBroken = Boolean(failedImages[shot.src]);
+                  const isPortrait = shot.orientation === 'portrait';
+                  return (
+                    <button
+                      key={shot.src}
+                      type="button"
+                      onClick={() =>
+                        setLightbox({
+                          appName: app.name,
+                          index: idx,
+                          items: app.screenshots,
+                        })
+                      }
+                      className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left transition-colors hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 cursor-pointer"
+                    >
+                      <div
+                        className={`relative aspect-[16/10] w-full overflow-hidden ${
+                          isPortrait ? 'bg-slate-900' : 'bg-slate-100'
+                        }`}
+                      >
+                        {!isBroken ? (
+                          <img
+                            src={shot.src}
+                            alt={`${app.name} — ${shot.title}`}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedImages((prev) => ({...prev, [shot.src]: true}))
+                            }
+                            className={`h-full w-full transition-transform duration-200 group-hover:scale-[1.02] ${
+                              isPortrait ? 'object-contain' : 'object-cover object-top'
+                            }`}
+                          />
+                        ) : (
+                          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-slate-100 p-6 text-center text-slate-500">
+                            <ImageOff className="h-7 w-7 text-slate-400" aria-hidden="true" />
+                            <span className="text-xs font-medium">{shot.title}</span>
+                          </div>
+                        )}
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900/75 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+                        >
+                          <Expand className="h-4 w-4" />
+                        </span>
+                      </div>
+                      <div className="flex-1 border-t border-slate-100 px-4 py-3.5">
+                        <p className="font-display text-sm font-semibold text-slate-900">
+                          {shot.title}
+                        </p>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                          {shot.caption}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </article>
         ))}
       </div>
